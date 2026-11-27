@@ -1,0 +1,342 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>AI Internships | SkillIntel Platform</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="page-soft">
+  <header class="nav"><div class="brand"><strong>SkillIntel</strong><span class="brand-tagline">AI Virtual Internship Platform</span></div><nav><a href="/">Home</a><a href="/skillquest.html">Skill Assessment</a></nav></header>
+  <main class="container container--narrow">
+    <section class="exam-hero" style="margin-top:16px">
+      <div>
+        <p class="eyebrow">AI-Driven Virtual Internship Matching</p>
+        <h1>Internships ranked by skills, resume, interests & application history.</h1>
+        <p>Complete the Skill Intelligence assessment, build your profile, and let our AI engine recommend the best virtual internships for you.</p>
+      </div>
+      <div class="exam-hero__stat">
+        <div>
+          <span>Beginner</span><strong>0 – 40</strong>
+        </div>
+        <div>
+          <span>Intermediate</span><strong>41 – 70</strong>
+        </div>
+        <div>
+          <span>Advanced</span><strong>71 – 100</strong>
+        </div>
+      </div>
+    </section>
+    <section class="interest-panel profile-panel">
+      <div>
+        <p class="eyebrow">Step 1 · Profile</p>
+        <h3>Your skills & resume</h3>
+        <p class="muted">AI uses these plus your interests and previous applications to rank internships.</p>
+      </div>
+      <label class="field">
+        <span>Skills (comma separated)</span>
+        <input id="profile-skills" placeholder="React, Python, SQL, Git" />
+      </label>
+      <label class="field">
+        <span>Upload resume (PDF or DOCX, max 5MB)</span>
+        <input id="profile-resume-file" type="file" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+        <div style="margin-top:8px"><button id="upload-resume" class="ghost-btn">Upload Resume</button> <span id="resume-link" class="muted"></span></div>
+      </label>
+      <button id="save-profile" class="ghost-btn">Save profile for AI</button>
+    </section>
+    <section class="interest-panel">
+      <div>
+        <p class="eyebrow">Step 2</p>
+        <h3>Select your interests</h3>
+        <p class="muted">Combined with your profile and application history for smarter matches.</p>
+      </div>
+      <div id="interest-options" class="chip-group"></div>
+      <button id="save-interests" class="ghost-btn">Save interests</button>
+    </section>
+    <section id="login-reminder" class="card hidden">Login to personalize internships.</section>
+    <section id="ai-summary" class="ai-summary hidden"></section>
+    <section id="list" class="internship-grid"></section>
+  </main>
+    <script>
+    const token = localStorage.getItem('sq_token');
+    const listEl = document.getElementById('list');
+    const interestGroup = document.getElementById('interest-options');
+    const saveBtn = document.getElementById('save-interests');
+    const saveProfileBtn = document.getElementById('save-profile');
+    const aiSummaryEl = document.getElementById('ai-summary');
+    const reminder = document.getElementById('login-reminder');
+    let selectedInterests = [];
+
+    async function fetchJSON(url, opts={}){
+      const headers = opts.headers || {};
+      if(token) headers['Authorization'] = 'Bearer '+token;
+      const res = await fetch(url, { ...opts, headers });
+      if(!res.ok) throw res;
+      return res.json();
+    }
+
+    function renderInterests(options){
+      interestGroup.innerHTML = '';
+      options.forEach(opt=>{
+        const chip = document.createElement('button');
+        chip.type='button';
+        chip.className = 'chip';
+        chip.textContent = opt;
+        if(selectedInterests.includes(opt)) chip.classList.add('chip--active');
+        chip.addEventListener('click', ()=>{
+          chip.classList.toggle('chip--active');
+          if(chip.classList.contains('chip--active')){
+            selectedInterests.push(opt);
+          }else{
+            selectedInterests = selectedInterests.filter(i=>i!==opt);
+          }
+        });
+        interestGroup.appendChild(chip);
+      });
+    }
+
+    async function loadInterests(){
+      try{
+        const options = await fetchJSON('/api/internships/interests', {});
+        renderInterests(options);
+      }catch(e){
+        interestGroup.innerHTML = '<p class="muted">Unable to load interests.</p>';
+      }
+    }
+
+    async function loadPreferences(){
+      if(!token){ 
+        reminder.textContent = 'Login to personalize internships.';
+        reminder.classList.remove('hidden'); 
+        saveBtn.disabled = true; 
+        return; 
+      }
+      try{
+        const data = await fetchJSON('/api/attempts/me');
+        const hasCompletedExam = Array.isArray(data) && data.some(a => a.classification && a.classification !== 'Unclassified');
+        if(!hasCompletedExam){
+          reminder.textContent = 'First complete the Skill Intelligence assessment. After the exam, you can select your interests and see matched internships.';
+          reminder.classList.remove('hidden');
+          saveBtn.disabled = true;
+          return;
+        }
+        reminder.classList.add('hidden');
+        saveBtn.disabled = false;
+        try{
+          const prefData = await fetchJSON('/api/internships/preferences');
+          selectedInterests = prefData.interests || [];
+        }catch(e){
+          selectedInterests = [];
+        }
+      }catch(e){
+        reminder.textContent = 'Unable to verify exam status.';
+        reminder.classList.remove('hidden');
+        saveBtn.disabled = true;
+      }
+    }
+
+    function renderInternships(items){
+      listEl.innerHTML = '';
+      if(!items || !items.length){
+        listEl.innerHTML = '<p class="muted">No internships yet. Check back soon.</p>';
+      return; 
+    }
+      items.forEach(item=>{
+        const card = document.createElement('div');
+        card.className = 'internship-card';
+        const levelLabel = item.level || 'All';
+        const levelClass = levelLabel.toLowerCase();
+        const matchScore = item.matchScore != null ? item.matchScore : null;
+        card.innerHTML = `
+          <div class="internship-card__head">
+            <div>
+              <p class="eyebrow">${item.company}</p>
+              <h3>${item.role || item.title}</h3>
+            </div>
+            <div class="internship-card__badges">
+              ${matchScore != null ? `<span class="match-badge">${matchScore}% match</span>` : ''}
+              <span class="level ${levelClass}">${levelLabel}</span>
+            </div>
+          </div>
+          ${item.matchReason ? `<p class="match-reason">🤖 ${item.matchReason}</p>` : ''}
+          <p class="muted">${item.description || ''}</p>
+          <div class="meta-row">
+            <span>Duration: <strong>${item.duration || '—'}</strong></span>
+            <span>Stipend: <strong>${item.stipend || '—'}</strong></span>
+          </div>
+          <div class="badge-row">
+            ${(item.skills || []).map(skill=>`<span class="badge">${skill}</span>`).join('')}
+          </div>
+          <button data-id="${item._id}" class="primary apply-btn" ${item.alreadyApplied ? 'disabled' : ''}>
+            ${item.alreadyApplied ? 'Applied' : 'Apply'}
+          </button>
+      `;
+        listEl.appendChild(card);
+      });
+      document.querySelectorAll('.apply-btn').forEach(btn=>{
+        btn.addEventListener('click', ()=>apply(btn.dataset.id));
+      });
+    }
+
+    function renderAiMeta(meta, aiSummary){
+      if(!aiSummaryEl) return;
+      if(!meta && !aiSummary){
+        aiSummaryEl.classList.add('hidden');
+        return;
+      }
+      const signals = (meta && meta.profileSignals) || {};
+      aiSummaryEl.classList.remove('hidden');
+      aiSummaryEl.innerHTML = `
+        ${aiSummary ? `<p class="eyebrow">AI insight</p><p class="ai-insight">${aiSummary}</p>` : ''}
+        <p class="eyebrow">AI recommendation engine</p>
+        <p><strong>Ranking uses:</strong> skills (${signals.skills || 0}), resume (${signals.hasResume ? 'yes' : 'no'}), interests (${signals.interests || 0}), past applications (${signals.previousApplications || 0})</p>
+      `;
+    }
+
+    async function apply(id){
+      if(!token){ alert('Login to apply.'); window.location.href='/login.html'; return; }
+      const res = await fetch(`/api/internships/${id}/apply`, { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token} });
+      const data = await res.json();
+      alert(data.message || 'Applied!');
+      loadRecommendations();
+    }
+
+    async function loadProfile(){
+      if(!token) return;
+      try{
+        const profile = await fetchJSON('/api/profile');
+        document.getElementById('profile-skills').value = (profile.skills || []).join(', ');
+        // show resume link if file uploaded
+        const resumeLinkEl = document.getElementById('resume-link');
+        if(profile.resume){
+          resumeLinkEl.innerHTML = `<a href="/uploads/resumes/${profile.resume}" target="_blank">View uploaded resume</a>`;
+        }else{
+          resumeLinkEl.textContent = '';
+        }
+      }catch(e){
+        // profile optional until logged in + exam done
+      }
+    }
+
+    async function uploadResume(){
+      if(!token){ alert('Login to upload resume.'); return; }
+      const fileInput = document.getElementById('profile-resume-file');
+      if(!fileInput.files || !fileInput.files[0]){ alert('Select a file first.'); return; }
+      // Client-side validation: type and size
+      const file = fileInput.files[0];
+      const allowed = ['application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+      const maxSize = 5 * 1024 * 1024; // 5MB
+      if(!allowed.includes(file.type)){
+        alert('Invalid file type. Please upload PDF or DOC/DOCX.');
+        return;
+      }
+      if(file.size > maxSize){
+        alert('File too large. Maximum allowed size is 5MB.');
+        return;
+      }
+      const fd = new FormData();
+      fd.append('resume', fileInput.files[0]);
+      const uploadBtn = document.getElementById('upload-resume');
+      uploadBtn.disabled = true;
+      const originalText = uploadBtn.textContent;
+      uploadBtn.textContent = 'Uploading...';
+      try{
+        const res = await fetch('/api/profile/resume', { method: 'POST', headers: { 'Authorization': 'Bearer '+token }, body: fd });
+        if(!res.ok){ alert('Upload failed'); return; }
+        const data = await res.json();
+        alert(data.message || 'Uploaded');
+        document.getElementById('resume-link').innerHTML = `<a href="${data.url}" target="_blank">View uploaded resume</a>`;
+        // refresh recommendations after upload
+        loadRecommendations();
+      }catch(err){
+        alert('Upload failed.');
+      }
+      uploadBtn.disabled = false;
+      uploadBtn.textContent = originalText;
+    }
+
+    // Show selected file info and basic validation feedback
+    document.getElementById('profile-resume-file').addEventListener('change', function(e){
+      const file = this.files && this.files[0];
+      const infoEl = document.getElementById('resume-link');
+      if(!file){ infoEl.textContent = ''; return; }
+      const maxSize = 5 * 1024 * 1024;
+      const allowed = ['application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+      if(!allowed.includes(file.type)){
+        infoEl.textContent = 'Selected file type not allowed. Use PDF or DOC/DOCX.';
+        return;
+      }
+      if(file.size > maxSize){
+        infoEl.textContent = 'Selected file is too large (max 5MB).';
+        return;
+      }
+      function formatBytes(bytes){ if(bytes===0) return '0 B'; const k=1024, dm=2, sizes=['B','KB','MB','GB']; const i=Math.floor(Math.log(bytes)/Math.log(k)); return parseFloat((bytes/Math.pow(k,i)).toFixed(dm))+' '+sizes[i]; }
+      infoEl.innerHTML = `Selected: ${file.name} (${formatBytes(file.size)})`;
+    });
+
+    async function saveProfile(){
+      if(!token){ alert('Login to save your profile.'); return; }
+      try{
+        const skills = document.getElementById('profile-skills').value;
+        const res = await fetch('/api/profile', {
+          method:'PUT',
+          headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+          body: JSON.stringify({ skills })
+        });
+        if(!res.ok){
+          alert('Unable to save profile.');
+          return;
+        }
+        await res.json();
+        alert('Profile saved. Refreshing AI recommendations.');
+        loadRecommendations();
+      }catch(e){
+        alert('Unable to save profile right now.');
+      }
+    }
+
+    async function saveInterests(){
+      if(!token){ alert('Login to save preferences.'); return; }
+      try{
+        const res = await fetch('/api/internships/preferences', { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}, body: JSON.stringify({ interests: selectedInterests }) });
+        if(res.status === 403){
+          alert('Please complete the Skill Intelligence assessment before selecting interests.');
+          return;
+        }
+        await res.json();
+        alert('Preferences saved. Refreshing matches.');
+        loadRecommendations();
+      }catch(e){
+        alert('Unable to save preferences right now.');
+      }
+    }
+
+    async function loadRecommendations(){
+      if(!token){ listEl.innerHTML = '<p>Login and complete the Skill Intelligence assessment to see personalized internships.</p>'; return; }
+      try{
+        const data = await fetchJSON('/api/internships/recommended');
+        const items = data.recommendations || data;
+        renderInternships(items);
+        renderAiMeta(data.meta, data.aiSummary);
+      }catch(e){
+        if(e && e.status === 403){
+          listEl.innerHTML = '<p class="muted">Complete the Skill Intelligence assessment first. Internships are unlocked only after your exam results are available.</p>';
+        }else{
+          listEl.innerHTML = '<p class="muted">Unable to load internships.</p>';
+        }
+      }
+    }
+
+    saveBtn.addEventListener('click', saveInterests);
+    saveProfileBtn.addEventListener('click', saveProfile);
+    document.getElementById('upload-resume').addEventListener('click', uploadResume);
+
+    (async function init(){
+      await loadPreferences();
+      await loadProfile();
+      await loadInterests();
+      await loadRecommendations();
+    })();
+</script>
+</body>
+</html>

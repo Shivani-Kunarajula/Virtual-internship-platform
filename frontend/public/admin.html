@@ -1,0 +1,168 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Admin | SkillIntel Platform</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="page-soft">
+  <header class="nav"><div class="brand"><strong>SkillIntel</strong><span class="brand-tagline">Admin Console</span></div><nav><a href="/">Home</a></nav></header>
+  <main class="container container--narrow">
+    <section class="exam-hero" style="margin-top:16px">
+      <div>
+        <p class="eyebrow">Operator console</p>
+        <h1>Manage internships & skill intelligence content.</h1>
+        <p>Curate virtual internship programs, maintain the assessment question bank, and support the AI recommendation pipeline.</p>
+      </div>
+    </section>
+    <section class="admin-grid">
+      <div class="admin-card" id="internship-card">
+        <h3>Create Internship</h3>
+        <div class="two-col">
+          <label>Company<input id="company" /></label>
+          <label>Role / Title<input id="role" /></label>
+        </div>
+        <div class="two-col">
+          <label>Level
+            <select id="level">
+              <option value="Beginner">Beginner</option>
+              <option value="Intermediate">Intermediate</option>
+              <option value="Advanced">Advanced</option>
+              <option value="All">All</option>
+            </select>
+          </label>
+          <label>Duration<input id="duration" placeholder="8 weeks" /></label>
+        </div>
+        <div class="two-col">
+          <label>Skills (comma separated)<input id="skills" placeholder="React, APIs, MongoDB" /></label>
+          <label>Stipend<input id="stipend" placeholder="₹10,000 / month" /></label>
+        </div>
+        <label>Apply link<input id="applyLink" placeholder="https://company.com/apply" /></label>
+        <label>Interest tags
+          <div id="interest-tags" class="chip-group"></div>
+        </label>
+        <label>Description<textarea id="desc" rows="4"></textarea></label>
+        <button id="create-intern" class="primary">Publish Internship</button>
+      </div>
+      <div class="admin-card" id="question-card">
+        <h3>Add Question</h3>
+        <label>Question text<textarea id="qtext" rows="3"></textarea></label>
+        <div class="two-col">
+          <label>Section
+            <select id="section">
+              <option value="technical_core">Technical MCQ – Core CS</option>
+              <option value="technical_applied">Technical MCQ – Applied & Web</option>
+              <option value="aptitude_mcq">Aptitude & Communication</option>
+            </select>
+          </label>
+          <label>Type
+            <select id="qtype">
+              <option value="mcq">Multiple choice</option>
+              <option value="short">Short answer</option>
+            </select>
+          </label>
+        </div>
+        <div id="mcq-fields">
+          <label>Option 1<input id="opt1" /></label>
+          <label>Option 2<input id="opt2" /></label>
+          <label>Option 3<input id="opt3" /></label>
+          <label>Option 4<input id="opt4" /></label>
+          <label>Correct option index<input id="correct" placeholder="0" /></label>
+        </div>
+        <label>Points<input id="points" placeholder="5" /></label>
+        <button id="create-q" class="primary">Save Question</button>
+      </div>
+    </section>
+  </main>
+  <script>
+      const token = localStorage.getItem('sq_token');
+    if(!token){
+      alert('Login as admin required');
+      window.location.href='/login.html';
+      throw new Error('No auth');
+    }
+
+    async function authed(path, body){
+      const headers = {'Content-Type':'application/json','Authorization':'Bearer '+token};
+      const res = await fetch(path, { method:'POST', headers, body: JSON.stringify(body) });
+      return res;
+    }
+
+    async function loadInterests(){
+      const res = await fetch('/api/internships/interests');
+      const options = await res.json();
+      const wrap = document.getElementById('interest-tags');
+      wrap.innerHTML = '';
+      options.forEach(opt=>{
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip';
+        chip.textContent = opt;
+        chip.addEventListener('click', ()=>chip.classList.toggle('chip--active'));
+        wrap.appendChild(chip);
+      });
+    }
+    loadInterests();
+
+    document.getElementById('create-intern').addEventListener('click', async ()=>{
+      const selectedTags = Array.from(document.querySelectorAll('.chip.chip--active')).map(el=>el.textContent);
+      const body = {
+        company: document.getElementById('company').value,
+        role: document.getElementById('role').value,
+        level: document.getElementById('level').value,
+        duration: document.getElementById('duration').value,
+        skills: document.getElementById('skills').value,
+        stipend: document.getElementById('stipend').value,
+        applyLink: document.getElementById('applyLink').value,
+        interestTags: selectedTags,
+        description: document.getElementById('desc').value
+      };
+      const res = await authed('/api/internships', body);
+      if(res.ok){
+        alert('Internship published ✅');
+        document.querySelectorAll('#internship-card input, #internship-card textarea, #internship-card select').forEach(input=>input.value='');
+        document.querySelectorAll('#internship-card .chip').forEach(chip=>chip.classList.remove('chip--active'));
+        document.getElementById('level').value='Beginner';
+      }else{
+        alert('Failed to create internship');
+      }
+    });
+
+    const qtypeSelect = document.getElementById('qtype');
+    qtypeSelect.addEventListener('change', ()=>{
+      document.getElementById('mcq-fields').style.display = qtypeSelect.value === 'mcq' ? 'block' : 'none';
+    });
+
+    document.getElementById('create-q').addEventListener('click', async ()=>{
+      const type = document.getElementById('qtype').value;
+      const body = {
+        text: document.getElementById('qtext').value,
+        type,
+        section: document.getElementById('section').value,
+        points: Number(document.getElementById('points').value) || 5
+      };
+      if(type === 'mcq'){
+      const rawOptions = [
+        document.getElementById('opt1').value,
+        document.getElementById('opt2').value,
+        document.getElementById('opt3').value,
+        document.getElementById('opt4').value,
+      ].filter((t) => String(t).trim().length > 0);
+      const correct = Number(document.getElementById('correct').value) || 0;
+        body.options = rawOptions.map((t,i)=>({ text:t, correct:i===correct }));
+      }
+      const res = await authed('/api/quests', body);
+      if(res.ok){
+        alert('Question saved ✅');
+        document.querySelectorAll('#question-card input, #question-card textarea').forEach(el=>el.value='');
+        document.getElementById('section').value='technical_mcq';
+        document.getElementById('qtype').value='mcq';
+        document.getElementById('mcq-fields').style.display='block';
+      }else{
+        alert('Failed to save question');
+      }
+    });
+  </script>
+</body>
+</html>

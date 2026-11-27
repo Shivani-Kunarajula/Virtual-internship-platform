@@ -1,0 +1,59 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Login | SkillIntel Platform</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="auth-body">
+  <header class="nav"><div class="brand"><strong>SkillIntel</strong><span class="brand-tagline">AI Virtual Internship Platform</span></div></header>
+  <main class="auth-container">
+    <section class="auth-card">
+      <div class="auth-card__head">
+        <p class="eyebrow">Welcome back</p>
+        <h2>Sign in to SkillIntel</h2>
+        <p class="muted">Access skill intelligence assessments, AI internship matches, and your application dashboard.</p>
+      </div>
+      <form id="login-form" class="auth-form">
+        <label class="field">
+          <span>Username (same as during registration)</span>
+          <input id="username" placeholder="your.username" autocomplete="username"/>
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input id="password" type="password" placeholder="••••••••" autocomplete="current-password"/>
+        </label>
+        <button class="primary auth-submit" type="submit">Login</button>
+    </form>
+      <p class="auth-switch"><a href="/forgot-password.html">Forgot password?</a></p>
+      <p class="auth-switch">Don't have an account? <a href="/signup.html">Create one</a></p>
+    </section>
+  </main>
+    <script>
+    document.getElementById('login-form').addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+      if(!username || !password){
+        alert('Please enter both username and password.');
+        return;
+      }
+      const res = await fetch('/api/auth/login', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ username, password })
+      });
+      if(!res.ok){
+        const err = await res.json().catch(()=>({msg:'Login failed. Check your username and password.'}));
+        alert(err.msg || 'Login failed. Check your username and password.');
+        return;
+      }
+      const data = await res.json();
+      localStorage.setItem('sq_token', data.token);
+      alert('Logged in');
+      window.location.href='/';
+    });
+    </script>
+</body>
+</html>

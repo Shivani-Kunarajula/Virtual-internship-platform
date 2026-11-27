@@ -1,0 +1,359 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Skill Intelligence Assessment | SkillIntel Platform</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="page-soft">
+  <header class="nav">
+    <div class="brand"><strong>SkillIntel</strong><span class="brand-tagline">AI Virtual Internship Platform</span></div>
+    <nav>
+      <a href="/">Home</a>
+      <a href="/internships.html">AI Internships</a>
+    </nav>
+  </header>
+  <main class="container container--narrow">
+    <section class="exam-hero">
+      <div>
+        <p class="eyebrow">Skill Intelligence Module</p>
+        <h1>30 questions · 30 minutes · 30 marks.</h1>
+        <p>Part of the AI-Driven Virtual Internship & Skill Intelligence Platform. Your percentage score classifies you into Beginner, Intermediate, or Advanced for AI internship matching.</p>
+        <ul class="exam-highlights">
+          <li>🧠 Technical fundamentals (MCQ)</li>
+          <li>📈 Aptitude, reasoning & soft skills (MCQ)</li>
+          <li>🎯 Powers AI internship recommendations</li>
+        </ul>
+      </div>
+      <div class="exam-hero__stat">
+        <div>
+          <span>Max Score</span>
+          <strong>30</strong>
+        </div>
+        <div>
+          <span>Sections</span>
+          <strong>3</strong>
+        </div>
+        <div>
+          <span>Outcome</span>
+          <strong>Tiered Internships</strong>
+        </div>
+      </div>
+    </section>
+
+    <section id="exam-shell" class="exam-card">
+      <div class="exam-card__head">
+        <div>
+          <p class="eyebrow">Assessment</p>
+          <h2>Complete Skill Intelligence Assessment</h2>
+          <p class="muted">All questions are MCQs. Questions reshuffle every attempt. Login required to start.</p>
+        </div>
+        <div class="exam-timer">
+          <span class="eyebrow">Time left</span>
+          <strong id="exam-timer">--:--</strong>
+        </div>
+        <button id="start-btn" class="primary">Start Assessment</button>
+      </div>
+      <div class="section-preview" id="section-preview">
+        <div class="preview-card">
+          <h3>Technical MCQ – Core</h3>
+          <p>10 questions · 10 marks · CS fundamentals (DS/Algo, OOP, OS, DBMS).</p>
+        </div>
+        <div class="preview-card">
+          <h3>Technical MCQ – Applied</h3>
+          <p>10 questions · 10 marks · HTML/CSS/JS, APIs, tools, basic cloud/devops.</p>
+        </div>
+        <div class="preview-card">
+          <h3>Non-Technical & Aptitude</h3>
+          <p>10 questions · 10 marks · quantitative aptitude, reasoning, communication, workplace scenarios.</p>
+        </div>
+      </div>
+
+      <div id="questions"></div>
+      <div id="exam-actions" class="exam-actions hidden">
+        <button id="submit-btn" class="primary">Submit & Classify Me</button>
+        <button id="reset-btn" class="ghost-btn">Reset</button>
+      </div>
+    </section>
+
+    <section id="results-panel" class="result-card hidden">
+      <div class="result-summary">
+        <p class="eyebrow">Result</p>
+        <h2 id="result-title">Awaiting submission</h2>
+        <p class="muted" id="result-copy">Complete the sections to view your personalized track.</p>
+      </div>
+      <div class="result-score">
+        <span>Your Score</span>
+        <strong id="result-score">--</strong>
+        <p id="result-tag"></p>
+    </div>
+      <div class="breakdown" id="breakdown"></div>
+    </section>
+  </main>
+  <script>
+  const questionsContainer = document.getElementById('questions');
+  const actionsEl = document.getElementById('exam-actions');
+  const resultsPanel = document.getElementById('results-panel');
+  const breakdownEl = document.getElementById('breakdown');
+  const resultTitle = document.getElementById('result-title');
+  const resultCopy = document.getElementById('result-copy');
+  const resultScore = document.getElementById('result-score');
+  const resultTag = document.getElementById('result-tag');
+
+  let attemptId = null;
+  let sections = [];
+  let timerInterval = null;
+  let remainingSeconds = 0;
+
+  function updateTimerUI(){
+    const el = document.getElementById('exam-timer');
+    if(!el) return;
+    const secs = Math.max(remainingSeconds, 0);
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    el.textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  }
+
+  function stopTimer(){
+    if(timerInterval){
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+  }
+
+  function startTimer(totalSeconds){
+    remainingSeconds = totalSeconds;
+    updateTimerUI();
+    stopTimer();
+    timerInterval = setInterval(()=>{
+      remainingSeconds -= 1;
+      updateTimerUI();
+      if(remainingSeconds <= 0){
+        stopTimer();
+        alert('Time is up! Your answers will be submitted automatically.');
+        document.getElementById('submit-btn').click();
+      }
+    }, 1000);
+  }
+
+  async function fetchStructuredQuestions(){
+    const res = await fetch('/api/quests/exam/structured');
+    if(!res.ok) throw new Error('Unable to load questions');
+    const data = await res.json();
+    return data.sections || [];
+  }
+
+  function renderSections(){
+    questionsContainer.innerHTML = '';
+    sections.forEach((section, idx)=>{
+      const secBlock = document.createElement('div');
+      secBlock.className = 'section-block';
+      secBlock.innerHTML = `
+        <div class="section-block__head">
+          <div>
+            <p class="eyebrow">${String(idx+1).padStart(2,'0')} · ${section.title}</p>
+            <h3>${section.description || ''}</h3>
+          </div>
+          <span>${section.questions.length} questions</span>
+        </div>
+      `;
+      section.questions.forEach((q, qIndex)=>{
+        const wrapper = document.createElement('div');
+        wrapper.className = 'question-card';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'question-title';
+        const qLabel = document.createElement('strong');
+        qLabel.textContent = `Q${qIndex+1}`;
+        titleEl.appendChild(qLabel);
+        titleEl.appendChild(document.createTextNode(` ${q.text}`));
+        wrapper.appendChild(titleEl);
+
+        const opts = Array.isArray(q.options) ? q.options : [];
+        if(!opts.length){
+          const note = document.createElement('p');
+          note.className = 'muted';
+          note.textContent = 'Options not available for this question.';
+          wrapper.appendChild(note);
+        } else {
+          opts.forEach((opt, i)=>{
+            const lab = document.createElement('label');
+            lab.className = 'choice';
+            const input = document.createElement('input');
+            input.type = 'radio';
+            input.name = q._id;
+            input.value = i;
+            const span = document.createElement('span');
+            span.textContent = opt.text;
+            lab.appendChild(input);
+            lab.appendChild(document.createTextNode(' '));
+            lab.appendChild(span);
+            wrapper.appendChild(lab);
+          });
+        }
+        secBlock.appendChild(wrapper);
+      });
+      questionsContainer.appendChild(secBlock);
+    });
+  }
+
+  async function startExam(){
+    const token = localStorage.getItem('sq_token');
+    if(!token){
+      alert('Login required'); 
+      window.location.href='/login.html';
+      return;
+    }
+    const startBtn = document.getElementById('start-btn');
+    startBtn.disabled = true;
+    startBtn.innerText = 'Preparing questions...';
+    try{
+      sections = await fetchStructuredQuestions();
+      const qids = sections.flatMap(sec=>sec.questions.map(q=>q._id));
+      if(!qids || qids.length === 0){
+        alert('No questions available. Please try again.');
+        startBtn.disabled = false;
+        startBtn.innerText = 'Start Assessment';
+        return;
+      }
+      
+      const attemptRes = await fetch('/api/attempts/start', { 
+        method:'POST',
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+        body: JSON.stringify({ questionIds: qids })
+      });
+      
+      if(!attemptRes.ok){
+        const errorData = await attemptRes.json().catch(() => ({ msg: 'Unknown error' }));
+        alert(errorData.msg || 'Unable to start assessment. Please try again.');
+        startBtn.disabled = false;
+        startBtn.innerText = 'Start Assessment';
+        return;
+      }
+      
+      const attempt = await attemptRes.json();
+      if(!attempt || !attempt._id){
+        alert('Invalid response from server. Please try again.');
+        startBtn.disabled = false;
+        startBtn.innerText = 'Start Assessment';
+        return;
+      }
+      
+      attemptId = attempt._id;
+      console.log('Exam started with attemptId:', attemptId);
+      renderSections();
+      actionsEl.classList.remove('hidden');
+      resultsPanel.classList.add('hidden');
+      // Fixed exam duration: 30 minutes for 30 questions
+      startTimer(30 * 60);
+      startBtn.innerText = 'Restart';
+      startBtn.disabled = false;
+    }catch(err){
+      console.error('Error starting exam:', err);
+      alert('Unable to start assessment. Please check your connection and try again.');
+      startBtn.disabled = false;
+      startBtn.innerText = 'Start Assessment';
+    }
+  }
+
+  document.getElementById('start-btn').addEventListener('click', startExam);
+
+  document.getElementById('reset-btn').addEventListener('click', ()=>{
+    sections = [];
+    attemptId = null;
+    questionsContainer.innerHTML = '';
+    actionsEl.classList.add('hidden');
+    resultsPanel.classList.add('hidden');
+    stopTimer();
+    remainingSeconds = 0;
+    updateTimerUI();
+    const startBtn = document.getElementById('start-btn');
+    startBtn.innerText = 'Start Assessment';
+    startBtn.disabled = false;
+  });
+
+  document.getElementById('submit-btn').addEventListener('click', async ()=>{
+    const token = localStorage.getItem('sq_token');
+    if(!token){ alert('Login required'); return; }
+    console.log('Submit clicked. attemptId:', attemptId);
+    if(!attemptId){ 
+      alert('Start the exam first. Please click "Start Assessment" to begin.');
+      return; 
+    }
+    
+    const submitBtn = document.getElementById('submit-btn');
+    submitBtn.disabled = true;
+    submitBtn.innerText = 'Submitting...';
+    
+    try {
+    const answers = [];
+    sections.forEach(sec=>{
+      sec.questions.forEach(q=>{
+        let ans = null;
+        const sel = document.querySelector('input[name="'+q._id+'"]:checked');
+        if(sel) ans = Number(sel.value);
+        answers.push({ question: q._id, answer: ans });
+      });
+    });
+      
+    const res = await fetch('/api/attempts/submit', { 
+      method:'POST', 
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}, 
+      body: JSON.stringify({ attemptId, answers }) 
+    });
+      
+      if(!res.ok){
+        const errorData = await res.json().catch(() => ({ msg: 'Unknown error' }));
+        alert(errorData.msg || 'Submission failed. Please try again.');
+        submitBtn.disabled = false;
+        submitBtn.innerText = 'Submit & Classify Me';
+        return;
+      }
+      
+    const data = await res.json();
+    if(data && data.percentScore !== undefined){
+      if(data.rawScore !== undefined && data.maxScore !== undefined){
+        resultScore.innerText = `${data.rawScore}/${data.maxScore} (${data.percentScore}%)`;
+      } else {
+        resultScore.innerText = data.percentScore + '%';
+      }
+      resultTitle.innerText = `You're ${data.classification}`;
+      const copyMap = {
+        Beginner:'Focus on fundamentals. Recommended Beginner internships unlocked.',
+        Intermediate:'Solid skills! Intermediate internships personalized for you.',
+        Advanced:'Industry ready. Advanced pathways unlocked.'
+      };
+      resultCopy.innerText = copyMap[data.classification] || 'Review recommendations tailored to you.';
+      resultTag.innerText = `${data.classification} · ${data.percentScore >= 71 ? 'Industry-ready' : data.percentScore >= 41 ? 'Growing fast' : 'Foundational'}`;
+      breakdownEl.innerHTML = '';
+      (data.breakdown || []).forEach(sec=>{
+        const card = document.createElement('div');
+        card.className = 'breakdown-card';
+        card.innerHTML = `
+          <p>${sec.title || sec.section}</p>
+          <strong>${sec.percent}%</strong>
+          <span>${sec.earned}/${sec.possible || 0} pts</span>
+        `;
+        breakdownEl.appendChild(card);
+      });
+        
+        // Hide exam actions and stop timer after successful submission
+        actionsEl.classList.add('hidden');
+        stopTimer();
+      resultsPanel.classList.remove('hidden');
+      window.scrollTo({ top: resultsPanel.offsetTop - 100, behavior: 'smooth' });
+    } else {
+        alert('Submission failed: Invalid response from server');
+        submitBtn.disabled = false;
+        submitBtn.innerText = 'Submit & Classify Me';
+      }
+    } catch(err){
+      console.error('Submission error:', err);
+      alert('Network error. Please check your connection and try again.');
+      submitBtn.disabled = false;
+      submitBtn.innerText = 'Submit & Classify Me';
+    }
+  });
+  </script>
+</body>
+</html>

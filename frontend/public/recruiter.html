@@ -1,0 +1,295 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Recruiter Portal | SkillIntel</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="page-soft">
+  <header class="nav">
+    <div class="brand">
+      <strong>SkillIntel</strong>
+      <span class="brand-tagline">Recruiter Portal</span>
+    </div>
+    <nav>
+      <a href="/">Home</a>
+      <a href="/internships.html">AI Internships</a>
+      <a href="/login.html">Login</a>
+    </nav>
+  </header>
+  <main class="container container--narrow">
+    <section class="exam-hero" style="margin-top:16px">
+      <div>
+        <p class="eyebrow">Recruiter Portal</p>
+        <h1>Post internships and reach qualified candidates.</h1>
+        <p>Publish your internship openings directly on SkillIntel and receive applications from students matched by our AI-driven career engine.</p>
+      </div>
+    </section>
+    <section class="admin-grid" style="max-width:900px; margin:0 auto; gap:24px;">
+      <div class="admin-card" id="internship-card">
+        <h3>Create Internship</h3>
+        <div class="two-col">
+          <label>Company<input id="company" /></label>
+          <label>Role / Title<input id="role" /></label>
+        </div>
+        <div class="two-col">
+          <label>Level
+            <select id="level">
+              <option value="Beginner">Beginner</option>
+              <option value="Intermediate">Intermediate</option>
+              <option value="Advanced">Advanced</option>
+              <option value="All">All</option>
+            </select>
+          </label>
+          <label>Duration<input id="duration" placeholder="8 weeks" /></label>
+        </div>
+        <div class="two-col">
+          <label>Skills (comma separated)<input id="skills" placeholder="React, APIs, MongoDB" /></label>
+          <label>Stipend<input id="stipend" placeholder="₹10,000 / month" /></label>
+        </div>
+        <label>Apply link<input id="applyLink" placeholder="https://company.com/apply" /></label>
+        <label>Interest tags
+          <div id="interest-tags" class="chip-group"></div>
+        </label>
+        <label>Description<textarea id="desc" rows="5"></textarea></label>
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+          <button id="create-intern" class="primary">Publish Internship</button>
+          <button id="cancel-edit" type="button" class="secondary" style="display:none;">Cancel edit</button>
+        </div>
+      </div>
+      <div class="admin-card" id="info-card">
+        <h3>Recruiter instructions</h3>
+        <p>Log in as a recruiter account to publish internships. Your company name is prefilled from your profile.</p>
+        <ul>
+          <li>Use clear role titles and useful skill tags.</li>
+          <li>Share an accurate stipend and duration.</li>
+          <li>Provide an active apply link or contact email.</li>
+        </ul>
+      </div>
+    </section>
+    <section class="admin-card" style="max-width:900px; margin:24px auto 0;">
+      <div class="admin-card__head">
+        <h3>Your Posted Internships</h3>
+        <p>Review internships you have published and see applications as they arrive.</p>
+      </div>
+      <div id="posting-list">
+        <p class="muted">Loading your internships...</p>
+      </div>
+    </section>
+  </main>
+  <script>
+    const token = localStorage.getItem('sq_token');
+    if(!token){
+      alert('Login as recruiter required');
+      window.location.href='/login.html';
+      throw new Error('No auth token');
+    }
+
+    async function authed(path, body, method = 'POST'){
+      const headers = {'Content-Type':'application/json','Authorization':'Bearer '+token};
+      const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+      if(res.status === 401){
+        alert('Session expired. Please login again.');
+        localStorage.removeItem('sq_token');
+        window.location.href = '/login.html';
+        return null;
+      }
+      return res;
+    }
+
+    async function loadInterests(){
+      const res = await fetch('/api/internships/interests');
+      const options = await res.json();
+      const wrap = document.getElementById('interest-tags');
+      wrap.innerHTML = '';
+      options.forEach(opt=>{
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip';
+        chip.textContent = opt;
+        chip.addEventListener('click', ()=>chip.classList.toggle('chip--active'));
+        wrap.appendChild(chip);
+      });
+    }
+
+    let editingId = null;
+    const createButton = document.getElementById('create-intern');
+    const cancelEditButton = document.getElementById('cancel-edit');
+
+    function resetForm(){
+      editingId = null;
+      createButton.textContent = 'Publish Internship';
+      cancelEditButton.style.display = 'none';
+      document.querySelectorAll('#internship-card input:not([disabled]), #internship-card textarea, #internship-card select').forEach(input=>input.value='');
+      document.querySelectorAll('#internship-card .chip').forEach(chip=>chip.classList.remove('chip--active'));
+      document.getElementById('level').value='Beginner';
+    }
+
+    function startEdit(item){
+      editingId = item._id;
+      createButton.textContent = 'Save changes';
+      cancelEditButton.style.display = 'inline-block';
+      document.getElementById('company').value = item.company || document.getElementById('company').value;
+      document.getElementById('role').value = item.role || item.title || '';
+      document.getElementById('level').value = item.level || 'Beginner';
+      document.getElementById('duration').value = item.duration || '';
+      document.getElementById('skills').value = (item.skills || []).join(', ');
+      document.getElementById('stipend').value = item.stipend || '';
+      document.getElementById('applyLink').value = item.applyLink || '';
+      document.getElementById('desc').value = item.description || '';
+      document.querySelectorAll('#internship-card .chip').forEach(chip=>{
+        chip.classList.toggle('chip--active', (item.interestTags || []).includes(chip.textContent));
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function deletePosting(id){
+      if(!confirm('Delete this internship? This cannot be undone.')) return;
+      const res = await authed(`/api/internships/${id}`, null, 'DELETE');
+      if(!res) return;
+      if(res.ok){
+        alert('Internship deleted');
+        resetForm();
+        await loadMyPostings();
+      } else {
+        const data = await res.json().catch(()=>({msg:'Delete failed'}));
+        alert(data.msg || 'Delete failed');
+      }
+    }
+
+    async function loadMyPostings(){
+      const res = await fetch('/api/internships/recruiter', { headers: { 'Authorization': 'Bearer ' + token } });
+      if(res.status === 401){
+        alert('Please login again');
+        localStorage.removeItem('sq_token');
+        window.location.href = '/login.html';
+        return;
+      }
+      const items = await res.json();
+      const list = document.getElementById('posting-list');
+      if(!items || !items.length){
+        list.innerHTML = '<p class="muted">No internships posted yet. Publish one above to see candidates here.</p>';
+        return;
+      }
+      list.innerHTML = '';
+      items.forEach((item)=>{
+        const card = document.createElement('div');
+        card.className = 'internship-card';
+        const applicantCount = item.applicants ? item.applicants.length : 0;
+        card.innerHTML = `
+          <div class="internship-card__head">
+            <div>
+              <p class="eyebrow">${item.company || 'Company'}</p>
+              <h3>${item.role || item.title || 'Internship'}</h3>
+            </div>
+            <div class="internship-card__badges">
+              <span class="chip">${item.level}</span>
+              <span class="chip">${applicantCount} applicant${applicantCount === 1 ? '' : 's'}</span>
+            </div>
+          </div>
+          <p>${item.description || 'No description provided.'}</p>
+          <div class="internship-card__meta">
+            <span>${item.duration || 'Duration not specified'}</span>
+            <span>${item.stipend || 'Stipend not specified'}</span>
+          </div>
+          <div class="internship-card__footer">
+            <a href="${item.applyLink || '#'}" target="_blank" rel="noopener">Apply link</a>
+            <span>${(new Date(item.createdAt)).toLocaleDateString()}</span>
+          </div>
+        `;
+        const actionBar = document.createElement('div');
+        actionBar.style.display = 'flex';
+        actionBar.style.gap = '8px';
+        actionBar.style.marginTop = '16px';
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'secondary';
+        editBtn.textContent = 'Edit';
+        editBtn.addEventListener('click', ()=> startEdit(item));
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'secondary';
+        deleteBtn.textContent = 'Delete';
+        deleteBtn.addEventListener('click', ()=> deletePosting(item._id));
+        actionBar.appendChild(editBtn);
+        actionBar.appendChild(deleteBtn);
+        card.appendChild(actionBar);
+        if(applicantCount){
+          const applicantList = document.createElement('div');
+          applicantList.style.marginTop = '16px';
+          applicantList.innerHTML = '<strong>Applicants</strong>';
+          const listEl = document.createElement('ul');
+          listEl.style.margin = '12px 0 0';
+          listEl.style.paddingLeft = '20px';
+          item.applicants.forEach((app)=>{
+            const li = document.createElement('li');
+            const applicantName = app.user ? app.user.username : 'Unknown';
+            const applicantEmail = app.user && app.user.email ? app.user.email : 'No email';
+            const appliedAt = app.appliedAt ? new Date(app.appliedAt).toLocaleString() : 'Unknown time';
+            li.textContent = `${applicantName} (${applicantEmail}) — ${appliedAt}`;
+            listEl.appendChild(li);
+          });
+          applicantList.appendChild(listEl);
+          card.appendChild(applicantList);
+        }
+        list.appendChild(card);
+      });
+    }
+
+    async function loadProfile(){
+      const res = await fetch('/api/profile', { headers: { 'Authorization': 'Bearer ' + token } });
+      if(res.status === 401){
+        alert('Please login again');
+        localStorage.removeItem('sq_token');
+        window.location.href = '/login.html';
+        return;
+      }
+      const profile = await res.json();
+      if(profile.accountType !== 'recruiter' && !profile.isAdmin){
+        alert('Only recruiter accounts can publish internships.');
+        window.location.href = '/';
+        return;
+      }
+      const companyInput = document.getElementById('company');
+      companyInput.value = profile.company || '';
+      if(profile.accountType === 'recruiter'){
+        companyInput.disabled = true;
+      }
+      await loadMyPostings();
+    }
+
+    document.getElementById('create-intern').addEventListener('click', async ()=>{
+      const selectedTags = Array.from(document.querySelectorAll('.chip.chip--active')).map(el=>el.textContent);
+      const body = {
+        company: document.getElementById('company').value,
+        role: document.getElementById('role').value,
+        level: document.getElementById('level').value,
+        duration: document.getElementById('duration').value,
+        skills: document.getElementById('skills').value,
+        stipend: document.getElementById('stipend').value,
+        applyLink: document.getElementById('applyLink').value,
+        interestTags: selectedTags,
+        description: document.getElementById('desc').value,
+      };
+      const path = editingId ? `/api/internships/${editingId}` : '/api/internships';
+      const method = editingId ? 'PUT' : 'POST';
+      const res = await authed(path, body, method);
+      if(!res) return;
+      if(res.ok){
+        alert(editingId ? 'Internship updated ✅' : 'Internship published ✅');
+        resetForm();
+        await loadMyPostings();
+      } else {
+        const data = await res.json().catch(()=>({msg:'Failed to save internship'}));
+        alert(data.msg || 'Failed to save internship');
+      }
+    });
+
+    cancelEditButton.addEventListener('click', resetForm);
+
+    loadInterests();
+    loadProfile();
+  </script>
+</body>
+</html>
